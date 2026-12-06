@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+  <meta name="theme-color" content="#000000">
+  <title>Clustertruck</title>
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #000;
+    }
+
+    #unity-container {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #unity-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      outline: none;
+    }
+
+    #unity-loading-bar {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(360px, 82vw);
+      color: #fff;
+      font: 14px Arial, sans-serif;
+      text-align: center;
+    }
+
+    #geekskidschoolwork {
+      margin-bottom: 13px;
+      color: #f2f2f2;
+      font-size: clamp(15px, 2.2vw, 19px);
+      font-weight: 800;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    #geekskidschoolwork span {
+      display: inline-block;
+      animation: smoothSway 2.4s ease-in-out infinite;
+      animation-delay: calc(var(--i) * 85ms);
+      will-change: transform;
+    }
+
+    @keyframes smoothSway {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+
+    #unity-loading-title {
+      margin-bottom: 16px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+    }
+
+    #unity-activity {
+      margin-top: 14px;
+      color: #c7c7c7;
+      font: 12px/1.7 Arial, sans-serif;
+      text-align: left;
+      min-height: 86px;
+    }
+
+    #unity-activity .activity-line {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    #unity-activity .activity-mark {
+      width: 12px;
+      flex: 0 0 12px;
+      color: #fff;
+    }
+
+    #unity-activity .activity-done {
+      color: #777;
+    }
+
+    #unity-wait-note {
+      display: none;
+      margin-top: 16px;
+      color: #888;
+      font: 11px/1.5 Arial, sans-serif;
+      text-align: center;
+    }
+
+    #unity-progress-bar-empty {
+      width: 100%;
+      height: 8px;
+      overflow: hidden;
+      background: #292929;
+      border-radius: 20px;
+    }
+
+    #unity-progress-bar-full {
+      width: 0%;
+      height: 100%;
+      background: #fff;
+      transition: width .12s linear;
+    }
+
+    #unity-status {
+      margin-top: 12px;
+      color: #aaa;
+      font-size: 12px;
+      min-height: 15px;
+    }
+
+    #unity-warning {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(90%, 700px);
+      font: 13px Arial, sans-serif;
+      text-align: center;
+    }
+
+    #unity-error {
+      display: none;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(560px, 82vw);
+      padding: 18px;
+      box-sizing: border-box;
+      color: #f4d5d5;
+      background: #241313;
+      border: 1px solid #a33;
+      border-radius: 8px;
+      font: 14px/1.5 Arial, sans-serif;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+
+    <div id="unity-loading-bar">
+      <div id="geekskidschoolwork" aria-label="Geekskidschoolwork">
+        <span style="--i:0">G</span><span style="--i:1">E</span><span style="--i:2">E</span><span style="--i:3">K</span><span style="--i:4">S</span><span style="--i:5">K</span><span style="--i:6">I</span><span style="--i:7">D</span><span style="--i:8">S</span><span style="--i:9">C</span><span style="--i:10">H</span><span style="--i:11">O</span><span style="--i:12">O</span><span style="--i:13">L</span><span style="--i:14">W</span><span style="--i:15">O</span><span style="--i:16">R</span><span style="--i:17">K</span>
+      </div>
+      <div id="unity-loading-title">CLUSTERTRUCK</div>
+      <div id="unity-progress-bar-empty">
+        <div id="unity-progress-bar-full"></div>
+      </div>
+      <div id="unity-status">Checking game files...</div>
+      <div id="unity-activity" aria-live="polite">
+        <div class="activity-line"><span class="activity-mark">…</span><span>Waiting to inspect game files</span></div>
+      </div>
+      <div id="unity-wait-note">(This may take a while while the large game data and WebAssembly engine are downloaded and assembled.)</div>
+    </div>
+
+    <div id="unity-warning"></div>
+    <div id="unity-error"></div>
+  </div>
+
+  <script>
+    // All game assets are loaded from the GitHub repository through jsDelivr.
+    // This page itself is self-contained; the large game files remain external.
+    const REPO_CDN = "https://cdn.jsdelivr.net/gh/AlexBoops/clustertruck@main";
+    const BUILD_URL = REPO_CDN + "/Build";
+
+    const canvas = document.querySelector("#unity-canvas");
+    const loadingBar = document.querySelector("#unity-loading-bar");
+    const progressBarFull = document.querySelector("#unity-progress-bar-full");
+    const statusText = document.querySelector("#unity-status");
+    const warningBanner = document.querySelector("#unity-warning");
+    const errorBox = document.querySelector("#unity-error");
+    const activityBox = document.querySelector("#unity-activity");
+    const waitNote = document.querySelector("#unity-wait-note");
+
+    // Show the extra wait-time note only if startup has taken at least 10 seconds.
+    window.setTimeout(() => {
+      if (loadingBar.style.display !== "none" && errorBox.style.display !== "block") {
+        waitNote.style.display = "block";
+      }
+    }, 10000);
+
+    const activityItems = {
+      inspect: "Checking whether the game files are split into chunks",
+      data: "Downloading and joining the game data chunks",
+      wasm: "Downloading and joining the WebAssembly engine chunks",
+      loader: "Loading the Unity WebGL launcher",
+      unity: "Initializing Unity and preparing the game",
+      ready: "Game loaded"
+    };
+
+    const activityOrder = ["inspect", "data", "wasm", "loader", "unity"];
+
+    function setActivity(activeKey) {
+      const activeIndex = activityOrder.indexOf(activeKey);
+      activityBox.innerHTML = "";
+
+      activityOrder.forEach((key, index) => {
+        const line = document.createElement("div");
+        line.className = "activity-line" + (index < activeIndex ? " activity-done" : "");
+
+        const mark = document.createElement("span");
+        mark.className = "activity-mark";
+        mark.textContent = index < activeIndex ? "✓" : (index === activeIndex ? "›" : "·");
+
+        const label = document.createElement("span");
+        label.textContent = activityItems[key];
+
+        line.append(mark, label);
+        activityBox.appendChild(line);
+      });
+    }
+
+    function showError(message) {
+      loadingBar.style.display = "none";
+      errorBox.style.display = "block";
+      errorBox.textContent = "Failed to start Clustertruck.\n\n" + message;
+    }
+
+    function unityShowBanner(message, type) {
+      const div = document.createElement("div");
+      div.textContent = message;
+      div.style.padding = "10px";
+      div.style.marginBottom = "6px";
+
+      if (type === "error") {
+        div.style.background = "#a00";
+        div.style.color = "#fff";
+      } else if (type === "warning") {
+        div.style.background = "#ff0";
+        div.style.color = "#000";
+      }
+
+      warningBanner.appendChild(div);
+
+      if (type !== "error") {
+        setTimeout(() => {
+          if (div.parentNode) div.parentNode.removeChild(div);
+        }, 5000);
+      }
+    }
+
+    const dataUrl = BUILD_URL + "/ClusterTruckWEB.data";
+    const wasmUrl = BUILD_URL + "/ClusterTruckWEB.wasm";
+    const loaderUrl = BUILD_URL + "/ClusterTruckWEB.loader.js";
+    const frameworkUrl = BUILD_URL + "/ClusterTruckWEB.framework.js";
+
+    const MAX_PARTS = 128;
+
+    async function headOk(url) {
+      try {
+        const response = await fetch(url, { method: "HEAD", cache: "no-store" });
+        return response.ok ? response : null;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    // Finds consecutive .part1, .part2, ... files.
+    async function discoverParts(url) {
+      const parts = [];
+
+      for (let i = 1; i <= MAX_PARTS; i++) {
+        const partUrl = url + ".part" + i;
+        const response = await headOk(partUrl);
+
+        if (!response) break;
+
+        const length = parseInt(response.headers.get("content-length") || "0", 10);
+        parts.push({
+          url: partUrl,
+          size: Number.isFinite(length) ? length : 0
+        });
+      }
+
+      return parts;
+    }
+
+    async function fetchPart(url, onBytes) {
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        throw new Error("HTTP " + response.status + " while downloading " + url);
+      }
+
+      if (!response.body) {
+        const buffer = await response.arrayBuffer();
+        onBytes(buffer.byteLength);
+        return buffer;
+      }
+
+      const reader = response.body.getReader();
+      const chunks = [];
+      let total = 0;
+
+      while (true) {
+        const step = await reader.read();
+        if (step.done) break;
+
+        chunks.push(step.value);
+        total += step.value.byteLength;
+        onBytes(step.value.byteLength);
+      }
+
+      const output = new Uint8Array(total);
+      let offset = 0;
+
+      for (const chunk of chunks) {
+        output.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+
+      return output;
+    }
+
+    const objectUrls = [];
+
+    async function resolveUrl(url, mimeType, label, plan, onBytes) {
+      const parts = plan[url];
+
+      // If no split chunks exist, use the normal file URL.
+      if (!parts || parts.length === 0) return url;
+
+      const buffers = [];
+
+      for (let i = 0; i < parts.length; i++) {
+        statusText.textContent = "Downloading " + label + " (" +
+          (i + 1) + "/" + parts.length + ")...";
+        buffers.push(await fetchPart(parts[i].url, onBytes));
+      }
+
+      statusText.textContent = "Assembling " + label + "...";
+      const blob = new Blob(buffers, { type: mimeType });
+      const objectUrl = URL.createObjectURL(blob);
+      objectUrls.push(objectUrl);
+      return objectUrl;
+    }
+
+    async function boot() {
+      loadingBar.style.display = "block";
+      statusText.textContent = "Checking split files...";
+      setActivity("inspect");
+
+      const plan = {};
+      plan[dataUrl] = await discoverParts(dataUrl);
+      plan[wasmUrl] = await discoverParts(wasmUrl);
+
+      const totalBytes = Object.values(plan)
+        .flat()
+        .reduce((sum, part) => sum + part.size, 0);
+
+      let loadedBytes = 0;
+
+      function onBytes(amount) {
+        loadedBytes += amount;
+
+        if (totalBytes > 0) {
+          const fraction = Math.min(loadedBytes / totalBytes, 1);
+          // Keep the final 10% for Unity's own initialization.
+          progressBarFull.style.width = (fraction * 90) + "%";
+        }
+      }
+
+      statusText.textContent = "Preparing game data...";
+      setActivity("data");
+      const resolvedData = await resolveUrl(
+        dataUrl, "application/octet-stream", "game data", plan, onBytes
+      );
+
+      setActivity("wasm");
+      const resolvedWasm = await resolveUrl(
+        wasmUrl, "application/wasm", "game engine", plan, onBytes
+      );
+
+      statusText.textContent = "Loading Unity engine...";
+      setActivity("loader");
+
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = loaderUrl;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error("Could not load Unity loader: " + loaderUrl));
+        document.body.appendChild(script);
+      });
+
+      const config = {
+        dataUrl: resolvedData,
+        frameworkUrl: frameworkUrl,
+        codeUrl: resolvedWasm,
+        streamingAssetsUrl: REPO_CDN + "/StreamingAssets",
+        companyName: "Landfall",
+        productName: "Clustertruck",
+        productVersion: "1.0",
+        showBanner: unityShowBanner
+      };
+
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        config.devicePixelRatio = 1;
+      }
+
+      setActivity("unity");
+      const unityInstance = await createUnityInstance(
+        canvas,
+        config,
+        progress => {
+          progressBarFull.style.width = (90 + progress * 10) + "%";
+          statusText.textContent = "Starting Clustertruck...";
+        }
+      );
+
+      loadingBar.style.display = "none";
+      waitNote.style.display = "none";
+
+      // Unity has consumed the assembled files; release their temporary Blob URLs.
+      for (const url of objectUrls) URL.revokeObjectURL(url);
+      objectUrls.length = 0;
+
+      // Press F to enter fullscreen.
+      window.addEventListener("keydown", event => {
+        if ((event.key === "f" || event.key === "F") &&
+            (event.target === document.body || event.target === canvas)) {
+          unityInstance.SetFullscreen(1);
+        }
+      });
+    }
+
+    boot().catch(error => {
+      console.error(error);
+      showError(error && error.message ? error.message : String(error));
+    });
+  </script>
+</body>
+</html>
