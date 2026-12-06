@@ -264,47 +264,25 @@
     const loaderUrl = BUILD_URL + "/ClusterTruckWEB.loader.js";
     const frameworkUrl = BUILD_URL + "/ClusterTruckWEB.framework.js";
 
-    const MAX_PARTS = 128;
+    // The repository contains exactly six data chunks and five WASM chunks.
+    // Do not use HEAD requests to discover them: some CDNs do not handle HEAD
+    // consistently, which can make the launcher incorrectly fall back to the
+    // unsplit URL and trigger Unity's incorrect application/wasm MIME warning.
+    const DATA_PART_COUNT = 6;
+    const WASM_PART_COUNT = 5;
 
-    async function headOk(url) {
-      try {
-        const response = await fetch(url, { method: "HEAD", cache: "no-store" });
-        return response.ok ? response : null;
-      } catch (error) {
-        return null;
-      }
-    }
-
-    // Finds consecutive .part1, .part2, ... files.
-    async function discoverParts(url) {
-      const parts = [];
-
-      for (let i = 1; i <= MAX_PARTS; i++) {
-        const partUrl = url + ".part" + i;
-        const response = await headOk(partUrl);
-
-        if (!response) break;
-
-        const length = parseInt(response.headers.get("content-length") || "0", 10);
-        parts.push({
-          url: partUrl,
-          size: Number.isFinite(length) ? length : 0
-        });
-      }
-
-      return parts;
-    }
-
-    async function fetchPart(url, onBytes) {
+    async function fetchPart(url, onProgress) {
       const response = await fetch(url);
 
       if (!response.ok) {
         throw new Error("HTTP " + response.status + " while downloading " + url);
       }
 
+      const contentLength = Number(response.headers.get("content-length")) || 0;
+
       if (!response.body) {
         const buffer = await response.arrayBuffer();
-        onBytes(buffer.byteLength);
+        onProgress(1);
         return buffer;
       }
 
@@ -318,7 +296,7 @@
 
         chunks.push(step.value);
         total += step.value.byteLength;
-        onBytes(step.value.byteLength);
+        onProgress(contentLength > 0 ? Math.min(total / contentLength, 1) : 0);
       }
 
       const output = new Uint8Array(total);
@@ -329,7 +307,33 @@
         offset += chunk.byteLength;
       }
 
+      onProgress(1);
       return output;
+    }
+
+    async function fetchAndJoinParts(baseUrl, count, mimeType, label, progressStart, progressSpan) {
+      const buffers = [];
+
+      for (let i = 1; i <= count; i++) {
+        statusText.textContent = "Downloading " + label + " (" + i + "/" + count + ")...";
+
+        let partProgress = 0;
+        const updateProgress = fraction => {
+          partProgress = fraction;
+          const overall = (i - 1 + partProgress) / count;
+          progressBarFull.style.width = (progressStart + overall * progressSpan) + "%";
+        };
+
+        const partUrl = baseUrl + ".part" + i;
+        buffers.push(await fetchPart(partUrl, updateProgress));
+        updateProgress(1);
+      }
+
+      statusText.textContent = "Assembling " + label + "...";
+      const blob = new Blob(buffers, { type: mimeType });
+      const objectUrl = URL.createObjectURL(blob);
+      objectUrls.push(objectUrl);
+      return objectUrl;
     }
 
     const objectUrls = [];
@@ -360,35 +364,17 @@
       statusText.textContent = "Checking split files...";
       setActivity("inspect");
 
-      const plan = {};
-      plan[dataUrl] = await discoverParts(dataUrl);
-      plan[wasmUrl] = await discoverParts(wasmUrl);
-
-      const totalBytes = Object.values(plan)
-        .flat()
-        .reduce((sum, part) => sum + part.size, 0);
-
-      let loadedBytes = 0;
-
-      function onBytes(amount) {
-        loadedBytes += amount;
-
-        if (totalBytes > 0) {
-          const fraction = Math.min(loadedBytes / totalBytes, 1);
-          // Keep the final 10% for Unity's own initialization.
-          progressBarFull.style.width = (fraction * 90) + "%";
-        }
-      }
-
       statusText.textContent = "Preparing game data...";
       setActivity("data");
-      const resolvedData = await resolveUrl(
-        dataUrl, "application/octet-stream", "game data", plan, onBytes
+      const resolvedData = await fetchAndJoinParts(
+        dataUrl, DATA_PART_COUNT, "application/octet-stream",
+        "game data", 0, 45
       );
 
       setActivity("wasm");
-      const resolvedWasm = await resolveUrl(
-        wasmUrl, "application/wasm", "game engine", plan, onBytes
+      const resolvedWasm = await fetchAndJoinParts(
+        wasmUrl, WASM_PART_COUNT, "application/wasm",
+        "WebAssembly engine", 45, 45
       );
 
       statusText.textContent = "Loading Unity engine...";
