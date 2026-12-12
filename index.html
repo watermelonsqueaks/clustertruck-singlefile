@@ -380,11 +380,19 @@
       statusText.textContent = "Loading Unity engine...";
       setActivity("loader");
 
+      // Fetch the loader as text/binary first, then execute it from a Blob URL.
+      // GitHub Raw can serve JavaScript with a MIME type that browsers reject
+      // when used directly as a <script src>, even though the URL opens normally.
+      const loaderBuffer = await fetchPart(loaderUrl, () => {});
+      const loaderBlob = new Blob([loaderBuffer], { type: "text/javascript" });
+      const loaderObjectUrl = URL.createObjectURL(loaderBlob);
+      objectUrls.push(loaderObjectUrl);
+
       await new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = loaderUrl;
+        script.src = loaderObjectUrl;
         script.onload = resolve;
-        script.onerror = () => reject(new Error("Could not load Unity loader: " + loaderUrl));
+        script.onerror = () => reject(new Error("Could not execute downloaded Unity loader from: " + loaderUrl));
         document.body.appendChild(script);
       });
 
