@@ -178,9 +178,9 @@
   </div>
 
   <script>
-    // All game assets are loaded from the GitHub repository through jsDelivr.
+    // All game assets are loaded directly from GitHub's raw file host.
     // This page itself is self-contained; the large game files remain external.
-    const REPO_CDN = "https://cdn.jsdelivr.net/gh/AlexBoops/clustertruck@main";
+    const REPO_CDN = "https://raw.githubusercontent.com/AlexBoops/clustertruck/refs/heads/main";
     const BUILD_URL = REPO_CDN + "/Build";
 
     const canvas = document.querySelector("#unity-canvas");
