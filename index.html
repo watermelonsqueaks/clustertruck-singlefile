@@ -262,7 +262,8 @@
     const dataUrl = BUILD_URL + "/ClusterTruckWEB.data";
     const wasmUrl = BUILD_URL + "/ClusterTruckWEB.wasm";
     const loaderUrl = BUILD_URL + "/ClusterTruckWEB.loader.js";
-    const frameworkUrl = BUILD_URL + "/ClusterTruckWEB.framework.js";
+    // JavaScript framework files use jsDelivr; large data/WASM files stay on GitHub Raw.
+    const frameworkUrl = "https://cdn.jsdelivr.net/gh/AlexBoops/clustertruck@main/Build/ClusterTruckWEB.framework.js";
 
     // The repository contains exactly six data chunks and five WASM chunks.
     // Do not use HEAD requests to discover them: some CDNs do not handle HEAD
